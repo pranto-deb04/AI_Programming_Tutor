@@ -35,7 +35,7 @@ from security import (
 )
 
 # RAG service
-from rag_service import ingest_pdf, ask_question, debug_student_code
+from rag_service import ingest_pdf, ask_question, debug_student_code, generate_quiz
 
 
 app = FastAPI(title="AI Tutor API")
@@ -595,4 +595,39 @@ def debug_code(
         raise HTTPException(
             status_code=500,
             detail=f"Code Debugger error: {str(e)}"
+        )
+
+# ==============================
+# AI QUIZ GENERATOR API
+# ==============================
+
+
+class QuizRequest(BaseModel):
+    topic: str = Field(min_length=2, max_length=100)
+    num_questions: int = Field(default=3, ge=1, le=10)
+
+
+@app.post("/generate_quiz")
+def create_quiz(
+    payload: QuizRequest,
+    current_student: Student = Depends(get_current_student),
+):
+    try:
+        result = generate_quiz(
+            topic=payload.topic,
+            num_questions=payload.num_questions,
+            skill_level=current_student.skill_level
+        )
+        return result
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Quiz Generator error: {str(e)}"
         )

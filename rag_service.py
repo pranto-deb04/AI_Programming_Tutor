@@ -646,3 +646,75 @@ def debug_student_code(
     )
 
     return generate_answer(prompt)
+
+
+# ==============================
+# AI QUIZ GENERATOR
+# ==============================
+
+def generate_quiz(
+    topic: str,
+    num_questions: int = 3,
+    skill_level: str = "Beginner"
+) -> Dict[str, Any]:
+
+    topic = topic.strip()
+
+    if not topic:
+        raise ValueError("Topic cannot be empty")
+
+    collection = get_collection()
+
+    if collection.count() == 0:
+        raise ValueError("No course material has been indexed yet")
+
+    query_embedding = list(get_cached_query_embedding(topic))
+
+    results = collection.query(
+        query_embeddings=[query_embedding],
+        n_results=3,
+        include=["documents", "metadatas"]
+    )
+
+    documents = results.get("documents", [[]])[0] or []
+    metadatas = results.get("metadatas", [[]])[0] or []
+
+    if not documents:
+        raise ValueError(f"No course material found for topic: {topic}")
+
+    context_parts = []
+    sources = []
+
+    for document, metadata in zip(documents, metadatas):
+        context_parts.append(
+            f"Source: {metadata['filename']}, page {metadata['page']}\n{document}"
+        )
+        sources.append({
+            "filename": metadata["filename"],
+            "page": metadata["page"]
+        })
+
+    context = "\n\n---\n\n".join(context_parts)[:5000]
+
+    prompt = (
+        f"You are an AI Programming Tutor.\n\n"
+        f"Generate exactly {num_questions} Multiple Choice Questions (MCQs) "
+        f"on the topic '{topic}' for a {skill_level} level student, "
+        f"strictly based on the course material below.\n\n"
+        f"Format each question clearly with:\n"
+        f"- Question\n"
+        f"- Options (A, B, C, D)\n"
+        f"- Correct Answer\n"
+        f"- Brief Explanation\n\n"
+        f"Course material context:\n{context}\n"
+    )
+
+    quiz_text = generate_answer(prompt)
+
+    return {
+        "topic": topic,
+        "skill_level": skill_level,
+        "num_questions": num_questions,
+        "quiz": quiz_text,
+        "sources": sources
+    }
