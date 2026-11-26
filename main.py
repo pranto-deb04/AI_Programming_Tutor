@@ -25,7 +25,7 @@ import os
 from fastapi import UploadFile, File
 
 from database import get_db, init_db
-from models import Student
+from models import Student, ErrorLog
 
 from security import (
     hash_password,
@@ -35,7 +35,7 @@ from security import (
 )
 
 # RAG service
-from rag_service import ingest_pdf, ask_question
+from rag_service import ingest_pdf, ask_question, debug_student_code
 
 
 app = FastAPI(title="AI Tutor API")
@@ -530,7 +530,8 @@ def ask_ai_tutor(
 
         result = ask_question(
             question=question_data.question,
-            top_k=question_data.top_k
+            top_k=question_data.top_k,
+            skill_level=current_student.skill_level
         )
 
         return result
@@ -547,4 +548,51 @@ def ask_ai_tutor(
         raise HTTPException(
             status_code=500,
             detail=f"AI Tutor error: {str(e)}"
+        )
+
+# ==============================
+# AI CODE DEBUGGER API
+# ==============================
+
+
+class DebugCodeRequest(BaseModel):
+    topic: str = Field(min_length=2, max_length=100)
+    code: str = Field(min_length=1, max_length=5000)
+    error_message: str = Field(min_length=2, max_length=1000)
+
+
+@app.post("/debug_code")
+def debug_code(
+    payload: DebugCodeRequest,
+    db: Session = Depends(get_db),
+    current_student: Student = Depends(get_current_student),
+):
+    try:
+        error_entry = ErrorLog(
+            student_id=current_student.id,
+            topic=payload.topic,
+            error_message=payload.error_message,
+        )
+        db.add(error_entry)
+        db.commit()
+
+        ai_feedback = debug_student_code(
+            code=payload.code,
+            error_message=payload.error_message,
+            topic=payload.topic,
+            skill_level=current_student.skill_level,
+        )
+
+        return {
+            "student_id": current_student.id,
+            "skill_level": current_student.skill_level,
+            "topic": payload.topic,
+            "logged_in_db": True,
+            "feedback": ai_feedback,
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Code Debugger error: {str(e)}"
         )

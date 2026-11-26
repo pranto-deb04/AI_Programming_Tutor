@@ -51,7 +51,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
-    "gemini-3.8-flash-lite"
+    "gemini-3.5-flash-lite"
 )
 
 EMBEDDING_MODEL = os.getenv(
@@ -483,7 +483,8 @@ def generate_answer(prompt: str) -> str:
 
 def ask_question(
     question: str,
-    top_k: int = 4
+    top_k: int = 4,
+    skill_level: str = "Beginner"
 ) -> Dict[str, Any]:
 
     start_time = time.time()
@@ -566,26 +567,29 @@ def ask_question(
     context = "\n\n---\n\n".join(context_parts)
     context = context[:6000]
 
+    if skill_level.lower() == "beginner":
+        tone = "Explain in very simple language with easy examples suitable for a Beginner."
+    else:
+        tone = "Be concise, technical, and in-depth suitable for an Advanced student."
+
     prompt = f"""
 You are an AI Programming Tutor.
 
-Answer the student's question using
-the course-material context below.
+Student Skill Level: {skill_level}
+Instruction: {tone}
+
+Answer the student's question using the course-material context below.
 
 Rules:
-
 1. Prefer the supplied course material.
 2. If information is insufficient, clearly say so.
 3. Do not invent facts or page numbers.
-4. Explain concepts in a student-friendly way.
-5. Keep the answer clear and concise.
+4. Keep the answer clear and tailored to the student's skill level.
 
 Course material context:
-
 {context}
 
 Student question:
-
 {question}
 """
 
@@ -600,3 +604,45 @@ Student question:
         "answer": answer,
         "sources": sources
     }
+# ==============================
+# AI CODE DEBUGGER
+# ==============================
+
+
+def debug_student_code(
+    code: str,
+    error_message: str,
+    topic: str,
+    skill_level: str,
+    course_context: str = ""
+) -> str:
+
+    if skill_level.lower() == "beginner":
+        level_instruction = (
+            "The student is a Beginner. Use simple language. "
+            "Do NOT give the fixed code directly. "
+            "Give 2 clear Hints first, then briefly explain the underlying Logic."
+        )
+    else:
+        level_instruction = (
+            "The student is Advanced. Be concise and technical. "
+            "Do NOT give the full solution code immediately. "
+            "Point out the logical/conceptual flaw and give 1 sharp debugging hint."
+        )
+
+    context_text = course_context if course_context else "No specific course slide matched."
+
+    prompt = (
+        f"You are a strict academic AI Programming Tutor.\n\n"
+        f"Student Skill Level: {skill_level}\n"
+        f"Topic: {topic}\n"
+        f"Course Reference Context:\n{context_text}\n\n"
+        f"Student Code:\n{code}\n\n"
+        f"Error / Problem Description:\n{error_message}\n\n"
+        f"Pedagogical Rules:\n"
+        f"1. {level_instruction}\n"
+        f"2. Follow the progression: Hint -> Logic (do NOT dump the full corrected code).\n"
+        f"3. If Course Reference Context is provided, cite it in your explanation.\n"
+    )
+
+    return generate_answer(prompt)
