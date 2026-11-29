@@ -1,3 +1,14 @@
+from rag_service import ingest_pdf, ask_question, debug_student_code, generate_quiz, chat_with_tutor
+from security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    decode_access_token
+)
+from models import Student, ErrorLog
+from database import get_db, init_db
+from fastapi import UploadFile, File
+import matplotlib.pyplot as plt
 from fastapi import (
     FastAPI,
     Depends,
@@ -22,20 +33,8 @@ from sqlalchemy.orm import Session
 import jwt
 import os
 
-from fastapi import UploadFile, File
-
-from database import get_db, init_db
-from models import Student, ErrorLog
-
-from security import (
-    hash_password,
-    verify_password,
-    create_access_token,
-    decode_access_token
-)
 
 # RAG service
-from rag_service import ingest_pdf, ask_question, debug_student_code, generate_quiz, chat_with_tutor
 
 
 app = FastAPI(title="AI Tutor API")
@@ -706,3 +705,53 @@ def get_student_progress(
         "errors_by_topic": topic_counts,
         "recent_errors": recent_errors,
     }
+
+
+# ==============================
+# PROGRESS CHART API (MATPLOTLIB)
+# ==============================
+
+@app.get("/progress/chart")
+def get_student_progress_chart(
+    db: Session = Depends(get_db),
+    current_student: Student = Depends(get_current_student),
+):
+    import io
+    from fastapi.responses import StreamingResponse
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    logs = (
+        db.query(ErrorLog)
+        .filter(ErrorLog.student_id == current_student.id)
+        .all()
+    )
+
+    if not logs:
+        raise HTTPException(
+            status_code=404,
+            detail="No errors logged yet to generate a chart."
+        )
+
+    topic_counts = {}
+    for log in logs:
+        topic_counts[log.topic] = topic_counts.get(log.topic, 0) + 1
+
+    topics = list(topic_counts.keys())
+    counts = list(topic_counts.values())
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.bar(topics, counts, color="#4A90E2")
+    ax.set_title(f"Error Breakdown - {current_student.name}")
+    ax.set_xlabel("Topic")
+    ax.set_ylabel("Number of Errors")
+    ax.yaxis.get_major_locator().set_params(integer=True)
+    plt.tight_layout()
+
+    buf = io.BytesIO()
+    plt.savefig(buf, format="png")
+    plt.close(fig)
+    buf.seek(0)
+
+    return StreamingResponse(buf, media_type="image/png")
