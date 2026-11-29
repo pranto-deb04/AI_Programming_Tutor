@@ -664,3 +664,45 @@ def chat_tutor(
             status_code=500,
             detail=f"Chat API error: {str(e)}"
         )
+# ==============================
+# PROGRESS TRACKING API
+# ==============================
+
+
+@app.get("/progress")
+def get_student_progress(
+    db: Session = Depends(get_db),
+    current_student: Student = Depends(get_current_student),
+):
+    logs = (
+        db.query(ErrorLog)
+        .filter(ErrorLog.student_id == current_student.id)
+        .all()
+    )
+
+    topic_counts = {}
+    for log in logs:
+        topic_counts[log.topic] = topic_counts.get(log.topic, 0) + 1
+
+    weakest_topic = (
+        max(topic_counts, key=topic_counts.get)
+        if topic_counts
+        else "None yet"
+    )
+
+    recent_errors = [
+        {
+            "topic": log.topic,
+            "error_message": log.error_message,
+        }
+        for log in logs[-5:][::-1]
+    ]
+
+    return {
+        "student_id": current_student.id,
+        "skill_level": current_student.skill_level,
+        "total_errors": len(logs),
+        "weakest_topic": weakest_topic,
+        "errors_by_topic": topic_counts,
+        "recent_errors": recent_errors,
+    }
