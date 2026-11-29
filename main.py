@@ -35,7 +35,7 @@ from security import (
 )
 
 # RAG service
-from rag_service import ingest_pdf, ask_question, debug_student_code, generate_quiz
+from rag_service import ingest_pdf, ask_question, debug_student_code, generate_quiz, chat_with_tutor
 
 
 app = FastAPI(title="AI Tutor API")
@@ -630,4 +630,37 @@ def create_quiz(
         raise HTTPException(
             status_code=500,
             detail=f"Quiz Generator error: {str(e)}"
+        )
+
+# ==============================
+# AI TUTOR CHAT API
+# ==============================
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/chat")
+def chat_tutor(
+    payload: ChatRequest,
+    current_student: Student = Depends(get_current_student),
+):
+    try:
+        result = chat_with_tutor(
+            message=payload.message,
+            skill_level=current_student.skill_level
+        )
+        return result
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Chat API error: {str(e)}"
         )

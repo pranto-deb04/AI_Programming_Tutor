@@ -718,3 +718,77 @@ def generate_quiz(
         "quiz": quiz_text,
         "sources": sources
     }
+# ==============================
+# AI TUTOR CHAT (FILTERED)
+# ==============================
+
+
+def chat_with_tutor(
+    message: str,
+    skill_level: str = "Beginner"
+) -> Dict[str, Any]:
+
+    message = message.strip()
+
+    if not message:
+        raise ValueError("Message cannot be empty")
+
+    context_parts = []
+    sources = []
+
+    collection = get_collection()
+
+    if collection.count() > 0:
+        query_embedding = list(get_cached_query_embedding(message))
+        results = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=2,
+            include=["documents", "metadatas"]
+        )
+        documents = results.get("documents", [[]])[0] or []
+        metadatas = results.get("metadatas", [[]])[0] or []
+
+        for document, metadata in zip(documents, metadatas):
+            context_parts.append(
+                f"Source: {metadata['filename']}, page {metadata['page']}\n{document}"
+            )
+            sources.append({
+                "filename": metadata["filename"],
+                "page": metadata["page"]
+            })
+
+    context = "\n\n---\n\n".join(context_parts)[:4000]
+    context_text = context if context else "No specific course slide matched."
+
+    if skill_level.lower() == "beginner":
+        level_rule = (
+            "The student is a Beginner. Use very simple language, "
+            "give small step-by-step hints, and avoid complex jargon."
+        )
+    else:
+        level_rule = (
+            "The student is Advanced. Be concise, technical, and focus on "
+            "deep logic, edge cases, and efficiency."
+        )
+
+    prompt = (
+        f"You are a strict, helpful AI Programming Tutor.\n\n"
+        f"Student Skill Level: {skill_level}\n"
+        f"Course Material Context:\n{context_text}\n\n"
+        f"Student Message:\n{message}\n\n"
+        f"Filtering & Pedagogical Rules:\n"
+        f"1. {level_rule}\n"
+        f"2. NEVER give a full direct solution code for homework or coding problems. "
+        f"Instead, guide the student using Hints and Logic.\n"
+        f"3. Stay strictly focused on programming and computer science topics. "
+        f"Politely decline unrelated off-topic requests.\n"
+        f"4. Use the Course Material Context when relevant.\n"
+    )
+
+    reply = generate_answer(prompt)
+
+    return {
+        "skill_level": skill_level,
+        "reply": reply,
+        "sources": sources
+    }
