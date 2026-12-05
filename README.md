@@ -54,7 +54,7 @@ AI Programming Tutor/
 
 ### 1. Clone the Repository
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/pranto-deb04/AI_Programming_Tutor
 cd "AI Programming Tutor"
 ```
 
@@ -135,4 +135,4 @@ Expected output:
 - [x] **Phase 2:** RAG Pipeline, PDF Upload, OCR, Chunking & ChromaDB Indexing
 - [x] **Phase 3:** Gemini AI Engine (RAG Q&A, Code Debugger, Quiz Generator, Chat)
 - [x] **Phase 5:** Progress Analytics, Matplotlib Dashboard (`progress.html`), E2E Testing & Documentation
-- [ ] **Phase 4 (In Progress):** Full Frontend UI, Teacher Upload Portal & Live Code Editor
+- [x] **Phase 4 :** Full Frontend UI, Teacher Upload Portal & Live Code Editor
