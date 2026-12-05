@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Programming Tutor</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Monaco Editor Loader -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+</head>
+
+<body>
+
+  <!-- AUTH SCREEN (Login & Register) -->
+  <div id="authScreen" class="auth-container">
+    <div class="auth-card">
+      <h1>AI Programming Tutor</h1>
+      <p class="subtitle">Personalized Learning & Live Code Debugging</p>
+
+      <div class="auth-tabs">
+        <button id="loginTabBtn" class="active" onclick="switchAuthTab('login')">Login</button>
+        <button id="registerTabBtn" onclick="switchAuthTab('register')">Register</button>
+      </div>
+
+      <!-- Login Form -->
+      <div id="loginForm">
+        <input type="email" id="loginEmail" placeholder="Email" />
+        <input type="password" id="loginPassword" placeholder="Password" />
+        <button class="primary-btn" onclick="handleLogin()">Login</button>
+      </div>
+
+      <!-- Register Form -->
+      <div id="registerForm" class="hidden">
+        <input type="text" id="regName" placeholder="Full Name" />
+        <input type="email" id="regEmail" placeholder="Email" />
+        <input type="password" id="regPassword" placeholder="Password (min 8 chars)" />
+        <button class="primary-btn" onclick="handleRegister()">Create Account</button>
+      </div>
+
+      <p id="authMessage" class="status-msg"></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP DASHBOARD -->
+  <div id="appScreen" class="app-layout hidden">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">AI Tutor</div>
+      <div class="user-info">
+        <strong id="sidebarName">Student</strong>
+        <span id="sidebarLevel" class="badge">Beginner</span>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-btn active" onclick="showSection('chatSection', this)">AI Tutor & RAG</button>
+        <button class="nav-btn" onclick="showSection('editorSection', this)">Live Code Editor</button>
+        <button class="nav-btn" onclick="showSection('quizSection', this)">Quiz Generator</button>
+        <button class="nav-btn" onclick="showSection('uploadSection', this)">Upload Material</button>
+        <button class="nav-btn" onclick="showSection('progressSection', this)">Progress Dashboard</button>
+      </nav>
+
+      <button class="logout-btn" onclick="handleLogout()">Logout</button>
+    </aside>
+
+    <!-- Content Area -->
+    <main class="main-content">
+
+      <!-- 1. AI TUTOR & RAG CHAT -->
+      <section id="chatSection" class="panel">
+        <h2>AI Tutor & Course Q&A</h2>
+        <div class="mode-bar">
+          <label><input type="radio" name="chatMode" value="ask" checked /> Ask from Course PDF (RAG)</label>
+          <label><input type="radio" name="chatMode" value="chat" /> General Tutor Chat</label>
+        </div>
+        <div id="chatBox" class="chat-box">
+          <div class="msg bot">Hello! Ask a question from your course slides or chat with me about programming.</div>
+        </div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="Type your programming question..." />
+          <button class="primary-btn" onclick="sendChatMessage()">Send</button>
+        </div>
+      </section>
+
+      <!-- 2. LIVE CODE EDITOR & DEBUGGER -->
+      <section id="editorSection" class="panel hidden">
+        <h2>Live Code Editor & AI Debugger</h2>
+        <div class="editor-controls">
+          <input type="text" id="debugTopic" placeholder="Topic (e.g., Pointers, Loops)" value="Pointers" />
+          <input type="text" id="debugError" placeholder="Error message (e.g., Segmentation fault)" />
+          <button class="primary-btn" onclick="debugCode()">Debug with AI</button>
+        </div>
+        <div id="monacoContainer" class="monaco-box"></div>
+        <div class="result-card">
+          <h3>AI Debugger Feedback (Hint &rarr; Logic)</h3>
+          <pre id="debugOutput">Write or paste your code above and click "Debug with AI".</pre>
+        </div>
+      </section>
+
+      <!-- 3. QUIZ GENERATOR -->
+      <section id="quizSection" class="panel hidden">
+        <h2>AI Quiz Generator</h2>
+        <div class="inline-form">
+          <input type="text" id="quizTopic" placeholder="Topic (e.g., Pointers, Arrays)" />
+          <input type="number" id="quizCount" min="1" max="10" value="3" />
+          <button class="primary-btn" onclick="generateQuiz()">Generate Quiz</button>
+        </div>
+        <div class="result-card">
+          <h3>Generated Quiz</h3>
+          <pre id="quizOutput">Enter a topic and click "Generate Quiz".</pre>
+        </div>
+      </section>
+
+      <!-- 4. TEACHER MATERIAL UPLOAD -->
+      <section id="uploadSection" class="panel hidden">
+        <h2>Course Material Upload (PDF &rarr; RAG)</h2>
+        <div class="upload-box">
+          <input type="file" id="pdfFile" accept=".pdf" />
+          <button class="primary-btn" onclick="uploadAndIngestPDF()">Upload & Index PDF</button>
+        </div>
+        <div class="result-card">
+          <h3>Upload Status</h3>
+          <pre id="uploadOutput">Select a PDF lecture note to upload and index into ChromaDB.</pre>
+        </div>
+      </section>
+
+      <!-- 5. PROGRESS DASHBOARD -->
+      <section id="progressSection" class="panel hidden">
+        <h2>Student Progress Dashboard</h2>
+        <button class="primary-btn" onclick="loadProgress()">Refresh Progress</button>
+        <div class="stats-grid">
+          <div class="stat-box"><span>Skill Level</span><strong id="progSkill">-</strong></div>
+          <div class="stat-box"><span>Total Errors</span><strong id="progTotal">0</strong></div>
+          <div class="stat-box"><span>Weakest Topic</span><strong id="progWeakest">-</strong></div>
+        </div>
+        <div class="result-card chart-box">
+          <h3>Error Breakdown Chart</h3>
+          <img id="progChartImg" class="hidden" alt="Progress Chart" />
+          <p id="progChartStatus">Click "Refresh Progress" to load chart.</p>
+        </div>
+        <div class="result-card">
+          <h3>Recent Errors</h3>
+          <ul id="progErrorList"></ul>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
