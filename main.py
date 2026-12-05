@@ -32,12 +32,20 @@ from sqlalchemy.orm import Session
 
 import jwt
 import os
+from fastapi.middleware.cors import CORSMiddleware
 
 
 # RAG service
 
 
 app = FastAPI(title="AI Tutor API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Initialize database
 init_db()

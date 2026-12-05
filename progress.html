@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Tutor - Progress Dashboard</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #f4f6f9;
+      color: #1f2937;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 24px;
+      color: #111827;
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .login-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input {
+      flex: 1;
+      min-width: 180px;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    .logout-btn {
+      background: #dc2626;
+      float: right;
+    }
+
+    .logout-btn:hover {
+      background: #b91c1c;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      background: #eff6ff;
+      border-left: 4px solid #2563eb;
+      padding: 16px;
+      border-radius: 8px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: #4b5563;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: #1e3a8a;
+    }
+
+    .chart-wrapper {
+      text-align: center;
+    }
+
+    .chart-wrapper img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #e5e7eb;
+    }
+
+    ul {
+      padding-left: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    .error-msg {
+      color: #dc2626;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>AI Programming Tutor - Progress Dashboard</h1>
+
+    <!-- Login Card -->
+    <div id="loginSection" class="card">
+      <h3>Student Login</h3>
+      <div class="login-row">
+        <input type="email" id="email" placeholder="Email" />
+        <input type="password" id="password" placeholder="Password" />
+        <button onclick="loginAndLoad()">Login & Load Progress</button>
+      </div>
+      <div id="loginError" class="error-msg"></div>
+    </div>
+
+    <!-- Dashboard Section -->
+    <div id="dashboardSection" class="hidden">
+      <div class="card">
+        <button class="logout-btn" onclick="logout()">Logout</button>
+        <h2 id="welcomeText">Student Progress</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Skill Level</div>
+            <div class="stat-value" id="skillLevel">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Total Errors</div>
+            <div class="stat-value" id="totalErrors">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Weakest Topic</div>
+            <div class="stat-value" id="weakestTopic">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card chart-wrapper">
+        <h3>Error Breakdown Chart</h3>
+        <img id="progressChart" alt="Progress Chart" class="hidden" />
+        <p id="chartStatus">Loading chart...</p>
+      </div>
+
+      <div class="card">
+        <h3>Recent Errors</h3>
+        <ul id="recentErrorsList"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    async function loginAndLoad() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const errorBox = document.getElementById("loginError");
+      errorBox.textContent = "";
+
+      try {
+        const res = await fetch(`${API_BASE}/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          errorBox.textContent = data.detail || "Login failed!";
+          return;
+        }
+
+        localStorage.setItem("token", data.access_token);
+        localStorage.setItem("studentName", data.name);
+        loadDashboard();
+      } catch (err) {
+        errorBox.textContent = "Cannot connect to server. Make sure uvicorn is running.";
+      }
+    }
+
+    async function loadDashboard() {
+      const token = localStorage.getItem("token");
+      const name = localStorage.getItem("studentName") || "Student";
+      if (!token) return;
+
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("dashboardSection").classList.remove("hidden");
+      document.getElementById("welcomeText").textContent = `Progress Overview - ${name}`;
+
+      // 1. Fetch Progress JSON
+      const progRes = await fetch(`${API_BASE}/progress`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (progRes.status === 401) {
+        logout();
+        return;
+      }
+
+      const progData = await progRes.json();
+      document.getElementById("skillLevel").textContent = progData.skill_level;
+      document.getElementById("totalErrors").textContent = progData.total_errors;
+      document.getElementById("weakestTopic").textContent = progData.weakest_topic;
+
+      const listEl = document.getElementById("recentErrorsList");
+      listEl.innerHTML = "";
+      if (progData.recent_errors.length === 0) {
+        listEl.innerHTML = "<li>No errors logged yet.</li>";
+      } else {
+        progData.recent_errors.forEach(item => {
+          const li = document.createElement("li");
+          li.innerHTML = `<strong>${item.topic}:</strong> ${item.error_message}`;
+          listEl.appendChild(li);
+        });
+      }
+
+      // 2. Fetch Matplotlib Chart Image
+      const chartImg = document.getElementById("progressChart");
+      const chartStatus = document.getElementById("chartStatus");
+
+      const chartRes = await fetch(`${API_BASE}/progress/chart`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (chartRes.ok) {
+        const blob = await chartRes.blob();
+        chartImg.src = URL.createObjectURL(blob);
+        chartImg.classList.remove("hidden");
+        chartStatus.textContent = "";
+      } else {
+        chartImg.classList.add("hidden");
+        chartStatus.textContent = "No errors logged yet to generate a chart.";
+      }
+    }
+
+    function logout() {
+      localStorage.removeItem("token");
+      localStorage.removeItem("studentName");
+      document.getElementById("dashboardSection").classList.add("hidden");
+      document.getElementById("loginSection").classList.remove("hidden");
+    }
+
+    // Auto-load if already logged in
+    if (localStorage.getItem("token")) {
+      loadDashboard();
+    }
+  </script>
+</body>
+
+</html>
