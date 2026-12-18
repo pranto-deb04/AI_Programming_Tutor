@@ -526,3 +526,83 @@ document.addEventListener("DOMContentLoaded", () => {
     enterApp();
   }
 });
+
+async function compareDebugCode() {
+  const topic = document.getElementById("debugTopic").value.trim() || "General";
+  const errorMsg =
+    document.getElementById("debugError").value.trim() || "Runtime error";
+  const outputPre = document.getElementById("debugOutput");
+  const compareDiv = document.getElementById("debugCompareOutput");
+
+  const code =
+    typeof monacoEditor !== "undefined" && monacoEditor
+      ? monacoEditor.getValue().trim()
+      : typeof editor !== "undefined" && editor
+      ? editor.getValue().trim()
+      : "";
+
+  if (!code) {
+    outputPre.textContent = "Please write or paste some code in the editor first.";
+    compareDiv.innerHTML = "";
+    return;
+  }
+
+  outputPre.textContent = "Running Gemini & Groq Debugger in parallel...";
+  compareDiv.innerHTML = "";
+
+  const escapeHtml = (str) =>
+    String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  try {
+    const res = await fetch(`${API_BASE}/compare_debug`, {
+      method: "POST",
+      headers: authHeaders(true),
+      body: JSON.stringify({
+        topic: topic,
+        code: code,
+        error_message: errorMsg,
+      }),
+    });
+
+    if (res.status === 401) {
+      handleLogout();
+      return;
+    }
+
+    const data = await res.json();
+    if (!res.ok) {
+      outputPre.textContent = `Error: ${data.detail || "Comparison failed."}`;
+      return;
+    }
+
+    const g = data.comparison.gemini;
+    const q = data.comparison.groq;
+    const geminiText = g.status === "success" ? g.response : `Error: ${g.error}`;
+    const groqText = q.status === "success" ? q.response : `Error: ${q.error}`;
+
+    outputPre.textContent = `Parallel Debugger Comparison — Topic: ${data.topic} | Skill Level: ${data.skill_level}`;
+    compareDiv.innerHTML = `
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div style="background:#ffffff; border:1px solid #93c5fd; border-radius:8px; padding:12px;">
+          <div style="font-weight:700; color:#1d4ed8; margin-bottom:6px;">
+            Google Gemini (${escapeHtml(g.model)})<br/>
+            <small>Time: ${g.latency_sec}s | Words: ${g.word_count || 0}</small>
+          </div>
+          <div style="white-space:pre-wrap; font-size:13px;">${escapeHtml(geminiText)}</div>
+        </div>
+        <div style="background:#ffffff; border:1px solid #fca5a5; border-radius:8px; padding:12px;">
+          <div style="font-weight:700; color:#b91c1c; margin-bottom:6px;">
+            Groq (${escapeHtml(q.model)})<br/>
+            <small>Time: ${q.latency_sec}s | Words: ${q.word_count || 0}</small>
+          </div>
+          <div style="white-space:pre-wrap; font-size:13px;">${escapeHtml(groqText)}</div>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    outputPre.textContent = "Error connecting to backend server.";
+  }
+}

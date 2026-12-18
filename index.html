@@ -90,11 +90,13 @@
           <input type="text" id="debugTopic" placeholder="Topic (e.g., Pointers, Loops)" value="Pointers" />
           <input type="text" id="debugError" placeholder="Error message (e.g., Segmentation fault)" />
           <button class="primary-btn" onclick="debugCode()">Debug with AI</button>
+          <button class="primary-btn" style="background:#7c3aed;" onclick="compareDebugCode()">Compare Models</button>
         </div>
         <div id="monacoContainer" class="monaco-box"></div>
         <div class="result-card">
           <h3>AI Debugger Feedback (Hint &rarr; Logic)</h3>
-          <pre id="debugOutput">Write or paste your code above and click "Debug with AI".</pre>
+          <pre id="debugOutput">Write or paste your code above and click "Debug with AI" or "Compare Models".</pre>
+          <div id="debugCompareOutput" style="margin-top: 12px;"></div>
         </div>
       </section>
 
