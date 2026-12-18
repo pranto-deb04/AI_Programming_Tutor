@@ -35,6 +35,17 @@ import os
 from fastapi.middleware.cors import CORSMiddleware
 
 
+from rag_service import (
+    ingest_pdf,
+    ask_question,
+    debug_student_code,
+    generate_quiz,
+    chat_with_tutor,
+    compare_ask_question,
+    compare_debug_code,
+)
+
+
 # RAG service
 
 
@@ -763,3 +774,47 @@ def get_student_progress_chart(
     buf.seek(0)
 
     return StreamingResponse(buf, media_type="image/png")
+
+
+# ==============================
+# PARALLEL MODEL COMPARISON API (GEMINI vs GROQ)
+# ==============================
+
+class CompareAskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+    top_k: int = Field(default=4, ge=1, le=4)
+
+
+@app.post("/compare_ask")
+def compare_ask_endpoint(
+    payload: CompareAskRequest,
+    current_student: Student = Depends(get_current_student),
+):
+    try:
+        return compare_ask_question(
+            question=payload.question,
+            top_k=payload.top_k,
+            skill_level=current_student.skill_level,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Comparison error: {str(e)}")
+
+
+@app.post("/compare_debug")
+def compare_debug_endpoint(
+    payload: DebugCodeRequest,
+    current_student: Student = Depends(get_current_student),
+):
+    try:
+        return compare_debug_code(
+            code=payload.code,
+            error_message=payload.error_message,
+            topic=payload.topic,
+            skill_level=current_student.skill_level,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Compare Debug error: {str(e)}")

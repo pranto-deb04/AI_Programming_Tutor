@@ -16,6 +16,9 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from concurrent.futures import ThreadPoolExecutor
+from groq import Groq
+
 
 # ==============================
 # LOGGING
@@ -791,4 +794,168 @@ def chat_with_tutor(
         "skill_level": skill_level,
         "reply": reply,
         "sources": sources
+    }
+
+# ==============================
+# GROQ (LLAMA) & PARALLEL MODEL COMPARISON
+# ==============================
+
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+
+def generate_groq_answer(prompt: str) -> str:
+    if not GROQ_API_KEY:
+        raise ValueError("GROQ_API_KEY is missing in .env")
+
+    client = Groq(api_key=GROQ_API_KEY)
+    response = client.chat.completions.create(
+        model=GROQ_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.3,
+        max_tokens=1024,
+    )
+    answer = response.choices[0].message.content
+    if not answer or not answer.strip():
+        raise RuntimeError("Empty response from Groq model")
+    return answer.strip()
+
+
+def _run_single_model(provider: str, model_name: str, fn, prompt: str) -> Dict[str, Any]:
+    start = time.time()
+    try:
+        output = fn(prompt)
+        elapsed = round(time.time() - start, 2)
+        return {
+            "provider": provider,
+            "model": model_name,
+            "status": "success",
+            "latency_sec": elapsed,
+            "word_count": len(output.split()),
+            "response": output,
+        }
+    except Exception as e:
+        elapsed = round(time.time() - start, 2)
+        return {
+            "provider": provider,
+            "model": model_name,
+            "status": "error",
+            "latency_sec": elapsed,
+            "error": str(e),
+        }
+
+
+def compare_models_parallel(prompt: str) -> Dict[str, Any]:
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        gemini_future = executor.submit(
+            _run_single_model, "gemini", GEMINI_MODEL, generate_answer, prompt
+        )
+        groq_future = executor.submit(
+            _run_single_model, "groq", GROQ_MODEL, generate_groq_answer, prompt
+        )
+        gemini_res = gemini_future.result()
+        groq_res = groq_future.result()
+
+    return {
+        "gemini": gemini_res,
+        "groq": groq_res,
+    }
+
+
+def compare_ask_question(
+    question: str, top_k: int = 4, skill_level: str = "Beginner"
+) -> Dict[str, Any]:
+    question = question.strip()
+    if not question:
+        raise ValueError("Question cannot be empty.")
+
+    collection = get_collection()
+    if collection.count() == 0:
+        raise ValueError(
+            "No course materials indexed yet. Please ingest a PDF first.")
+
+    query_embedding = list(get_cached_query_embedding(question))
+    results = collection.query(
+        query_embeddings=[query_embedding],
+        n_results=max(1, min(top_k, 4)),
+        include=["documents", "metadatas", "distances"],
+    )
+
+    documents = results.get("documents", [[]])[0]
+    metadatas = results.get("metadatas", [[]])[0]
+    if not documents:
+        raise ValueError("No relevant course content found.")
+
+    context_parts = []
+    sources = []
+    for doc, meta in zip(documents, metadatas):
+        fname = meta.get("filename", "unknown")
+        page = meta.get("page", "?")
+        context_parts.append(f"[Source: {fname}, page {page}]\n{doc}")
+        sources.append({"filename": fname, "page": page})
+
+    context = "\n\n---\n\n".join(context_parts)[:6000]
+    tone = (
+        "Explain simply for a Beginner student with clear examples."
+        if skill_level.lower() == "beginner"
+        else "Give a concise, technical explanation for an Advanced student."
+    )
+
+    prompt = f"""You are an AI Programming Tutor.
+Student Skill Level: {skill_level}
+Instruction: {tone}
+Answer strictly using the Course Context below and cite the source filename and page number.
+
+Course Context:
+{context}
+
+Student Question:
+{question}
+"""
+
+    comparison = compare_models_parallel(prompt)
+    return {
+        "question": question,
+        "skill_level": skill_level,
+        "sources": sources,
+        "comparison": comparison,
+    }
+
+
+def compare_debug_code(
+    code: str,
+    error_message: str,
+    topic: str,
+    skill_level: str = "Beginner",
+) -> Dict[str, Any]:
+    if skill_level.lower() == "beginner":
+        rule = (
+            "The student is a Beginner. Do NOT give the full corrected code. "
+            "Provide exactly 2 clear Hints and explain the Logic behind the error so they can fix it themselves."
+        )
+    else:
+        rule = (
+            "The student is Advanced. Do NOT dump full code. "
+            "Give 1 sharp technical hint and explain the root cause concisely."
+        )
+
+    prompt = f"""You are a strict AI Programming Tutor.
+Student Skill Level: {skill_level}
+Topic: {topic}
+Pedagogical Rule: {rule}
+
+Student's Buggy Code:
+{code}
+
+Error Message:
+{error_message}
+
+Respond strictly following the Pedagogical Rule (Hint -> Logic, NO direct full fixed code).
+"""
+    comparison = compare_models_parallel(prompt)
+    return {
+        "topic": topic,
+        "skill_level": skill_level,
+        "comparison": comparison,
     }

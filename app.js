@@ -212,7 +212,17 @@ async function sendChatMessage() {
   appendMessage(text, "user");
   input.value = "";
 
-  const loadingMsg = appendMessage("Thinking...", "bot");
+  const loadingText =
+    mode === "compare"
+      ? "Running Gemini & Groq in parallel..."
+      : "Thinking...";
+  const loadingMsg = appendMessage(loadingText, "bot");
+
+  const escapeHtml = (str) =>
+    String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
 
   try {
     let url = `${API_BASE}/ask`;
@@ -221,6 +231,9 @@ async function sendChatMessage() {
     if (mode === "chat") {
       url = `${API_BASE}/chat`;
       payload = { message: text };
+    } else if (mode === "compare") {
+      url = `${API_BASE}/compare_ask`;
+      payload = { question: text, top_k: 4 };
     }
 
     const res = await fetch(url, {
@@ -240,7 +253,36 @@ async function sendChatMessage() {
       return;
     }
 
-    if (mode === "ask") {
+    if (mode === "compare") {
+      const g = data.comparison.gemini;
+      const q = data.comparison.groq;
+
+      const geminiText =
+        g.status === "success" ? g.response : `Error: ${g.error}`;
+      const groqText =
+        q.status === "success" ? q.response : `Error: ${q.error}`;
+
+      loadingMsg.style.maxWidth = "100%";
+      loadingMsg.innerHTML = `
+        <strong>Parallel Model Comparison</strong>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px;">
+          <div style="background:#ffffff; border:1px solid #93c5fd; border-radius:8px; padding:10px;">
+            <div style="font-weight:700; color:#1d4ed8; margin-bottom:6px;">
+              Google Gemini (${escapeHtml(g.model)})<br/>
+              <small>Time: ${g.latency_sec}s | Words: ${g.word_count || 0}</small>
+            </div>
+            <div style="white-space:pre-wrap; font-size:13px;">${escapeHtml(geminiText)}</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #fca5a5; border-radius:8px; padding:10px;">
+            <div style="font-weight:700; color:#b91c1c; margin-bottom:6px;">
+              Groq (${escapeHtml(q.model)})<br/>
+              <small>Time: ${q.latency_sec}s | Words: ${q.word_count || 0}</small>
+            </div>
+            <div style="white-space:pre-wrap; font-size:13px;">${escapeHtml(groqText)}</div>
+          </div>
+        </div>
+      `;
+    } else if (mode === "ask") {
       let reply = data.answer || "No answer returned.";
       if (data.sources && data.sources.length > 0) {
         const cites = data.sources
@@ -253,6 +295,9 @@ async function sendChatMessage() {
       loadingMsg.textContent =
         data.reply || data.response || data.answer || JSON.stringify(data, null, 2);
     }
+
+    const chatBox = document.getElementById("chatBox");
+    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
   } catch (err) {
     loadingMsg.textContent = "Error connecting to backend server.";
   }
